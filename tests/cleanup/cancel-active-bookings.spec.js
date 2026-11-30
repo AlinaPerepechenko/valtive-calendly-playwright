@@ -1,5 +1,4 @@
 import { test, expect } from '../../src/fixtures/fixtures';
-import { CancellationPage } from '../../src/pages/CancellationPage';
 import { TestInbox } from '../../src/utils/TestInbox';
 
 /**
@@ -11,7 +10,7 @@ import { TestInbox } from '../../src/utils/TestInbox';
  * Time matters: the same slot can be booked and cancelled several times,
  * so subjects of old and new emails can be identical.
  */
-test('Cancel all active test bookings', async ({ page }) => {
+test('Cancel all active test bookings', async ({ cancellationPage }) => {
   test.setTimeout(600_000);
   const emails = await TestInbox.listEmails(); // all test inboxes
   let cancelled = 0;
@@ -28,7 +27,7 @@ test('Cancel all active test bookings', async ({ page }) => {
     await test.step(`Cancel "${invitation.subject.slice(0, 70)}..."`, async () => {
       const url = TestInbox.cancelLink(invitation);
       expect(url, 'cancellation link in the invitation').toBeTruthy();
-      await new CancellationPage(page).cancel(url);
+      await cancellationPage.cancel(url);
       cancelled++;
     });
   }

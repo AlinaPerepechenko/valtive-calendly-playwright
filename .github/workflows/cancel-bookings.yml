@@ -1,0 +1,35 @@
+name: Cancel test bookings
+
+# Manual cleanup after a booking run: cancels every still-active test booking
+# using the cancellation links from the invitation emails.
+# testmail.app (free) keeps emails for 1 day – run this within 24 hours of the bookings.
+on:
+  workflow_dispatch:
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CLEANUP: '1'
+      BOOKING_COUNT: '0'
+      EMAIL_PROVIDER: testmail
+      TESTMAIL_API_KEY: ${{ secrets.TESTMAIL_API_KEY }}
+      TESTMAIL_NAMESPACE: ${{ secrets.TESTMAIL_NAMESPACE }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Cancel active bookings
+        run: npx playwright test tests/cleanup
+      - name: Upload HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cleanup-report
+          path: playwright-report/
+          retention-days: 14
