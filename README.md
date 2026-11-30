@@ -1,60 +1,102 @@
 # Valtive · Calendly booking automation (Playwright + AI agents)
 
-End-to-end tests that open the **valtive.io contact page**, book free 30-minute slots
-in the embedded **Calendly** scheduler (**40 different slots** in the final run) and verify
-the confirmation. Results are uploaded to **Qase TMS**; tests run on **GitHub Actions**.
+End-to-end tests that open the **valtive.io contact page**, book free 30-minute slots in the
+embedded **Calendly** scheduler (**40 different slots** in the final run) and verify the result.
+Results go to **Qase TMS**; tests run on **GitHub Actions**.
+
+## Results
+
+| What | Link |
+|---|---|
+| CI run with 40 real bookings (GitHub Actions) | _added after the run_ |
+| The same run in Qase | _added after the run_ |
+| Local run, 40 bookings in one run | 40 passed in ~34 min (Qase run 9) |
 
 ## What one booking test does
 
-1. Opens `https://valtive.io/contact/` and picks the first free slot in the Calendly iframe
-   (slots already booked in this run are skipped → every booking gets a different slot).
-2. Fills the form with a **test inbox** email (testmail.app or MailSlurp, `EMAIL_PROVIDER`).
-3. Calendly asks to verify the email → the test reads the **6-digit code** from the inbox and enters it.
-4. Verifies the confirmation page **"Your call is booked!"** / "Check your inbox for a calendar invite."
-   (Calendly's own "You are scheduled" / "A calendar invitation has been sent to your email address."
-   is checked when Calendly shows it instead.)
-5. Verifies the **calendar invitation email** arrived for this booker.
-6. **Cleanup fixture**: cancels the booking via the cancellation link from the invitation
-   (`CANCEL_AFTER_TEST=false` keeps the bookings).
+1. Opens `https://valtive.io/contact/` and picks the first free slot in the Calendly iframe.
+   Slots booked earlier in the run are skipped (`SlotLedger`), so every booking gets a different slot;
+   the calendar is turned forward when a month is full.
+2. Fills the form with a **test inbox** address (testmail.app, one address per booking).
+3. Clicks "Schedule Event" and immediately records the slot and the booking for cleanup.
+4. If Calendly asks to verify the email, reads the **6-digit code** from the test inbox and enters it.
+5. Asserts **one expected outcome** (see below).
+6. Checks that the **calendar invitation email** arrived for this booker.
+7. Cleanup: the booking is cancelled via the cancellation link in the invitation
+   (`CANCEL_AFTER_TEST=true`, or later with the "Cancel test bookings" workflow).
+
+### Expected outcome – why not "You are scheduled"
+
+valtive.io embeds Calendly and, after a booking, **redirects to its own page `/thank-you/`**
+("Your call is booked!" / "Check your inbox for a calendar invite."). Calendly's screen
+"You are scheduled / A calendar invitation has been sent to your email address." is therefore
+never shown on this site. The test asserts the equivalent, deterministically (no either/or branch):
+
+1. **Calendly's own confirmation** – the widget posts `calendly.event_scheduled` to the page
+   (captured before the redirect, `ContactPage.listenForCalendlyEvents`);
+2. the Valtive **thank-you page** (`ThankYouPage`);
+3. the **invitation email** for this booker ("Invitation: QA Automation N and Valtive @ …").
+
+## How the AI agents were used
+
+Agents: [Playwright Test Agents](https://playwright.dev/docs/test-agents), set up for both
+GitHub Copilot (`npx playwright init-agents --loop=vscode` → `.github/agents`) and Claude Code
+(`--loop=claude` → `.claude/agents`, `.mcp.json`). Copilot Free returned errors, so the agents were run in Claude Code.
+
+| Agent | What it produced | What was kept / changed |
+|---|---|---|
+| **planner** | [`specs/calendly-booking.md`](specs/calendly-booking.md): 8 scenarios, frame-aware locators, open questions | First attempt hung for ~30 min inside the cross-origin Calendly iframe (`run_code`). Re-run with a short budget and snapshots only – done in ~2 min. Kept as is; open questions moved to their own section. The agent suggested locating the iframe by its title; the page objects keep the more stable `iframe[src*="calendly.com"]`. |
+| **generator** | [`tests/generated/happy-path.spec.js`](tests/generated/happy-path.spec.js): scenario 1.1, up to the details form (never submits) | Kept almost unchanged – it reused our fixtures and `hasFreeDays()`. Its live exploration wrongly reported "no free days in January" (snapshot taken before availability loaded); a manual check showed 25 free days and the test passes. The misleading TODO was replaced with a review note. |
+| **healer** | Fixed a heading locator broken on purpose in `ContactPage.js` (`'…meeting'` → `'…call'`) | Fix accepted; the healer only touched the page object, re-ran the test twice. |
+
+**What the agents did not cover, written by hand (pair-programming with an AI assistant):**
+the real booking flow – the fixed site header swallowing clicks over the iframe, Calendly's
+email verification code read from a test inbox, the anti-bot block, the redirect to `/thank-you/`,
+`calendly.event_scheduled`, slot de-duplication across retries and cleanup of real bookings.
+The generated test stops before "Schedule Event", so none of these appear in it.
 
 ## Tech stack
 
 | What | Tool |
 |---|---|
 | Test framework | [Playwright Test](https://playwright.dev) (JavaScript) |
-| AI agents | [Playwright Test Agents](https://playwright.dev/docs/test-agents): planner · generator · healer |
-| Design | Page Object Model + custom fixtures |
-| Test inboxes | [testmail.app](https://testmail.app) or [MailSlurp](https://www.mailslurp.com) (verification code + invitation) |
+| AI agents | Playwright Test Agents: planner · generator · healer |
+| Design | Page Object Model + a flow class + custom fixtures |
+| Test inboxes | [testmail.app](https://testmail.app) (main) or [MailSlurp](https://www.mailslurp.com) – one class, `EMAIL_PROVIDER` |
 | Test management | [Qase](https://qase.io) via `playwright-qase-reporter` |
 | CI | GitHub Actions |
 
 ## Project structure
 
 ```
-.github/
-  agents/                    # AI agent definitions (npm run agents:init)
-  workflows/playwright.yml   # CI
-specs/                       # Markdown test plans written by the planner agent
-scripts/
-  create-inboxes.mjs         # creates 3 MailSlurp inboxes
-  list-emails.mjs            # shows emails in a test inbox
+.claude/agents, .mcp.json    # AI agents for Claude Code
+.github/agents               # AI agents for GitHub Copilot
+.github/workflows/
+  playwright.yml             # tests: smoke on push, bookings on manual dispatch
+  cancel-bookings.yml        # manual cleanup of test bookings
+specs/calendly-booking.md    # test plan written by the planner agent
 src/
   pages/
-    ContactPage.js           # valtive.io/contact (form + Calendly iframe)
+    ContactPage.js           # valtive.io/contact: form, Calendly iframe, calendly.* messages
     CalendlyWidget.js        # calendar → time → details → verification code
     ThankYouPage.js          # valtive.io/thank-you ("Your call is booked!")
     CancellationPage.js      # calendly.com/cancellations/<id>
-  fixtures/fixtures.js       # contactPage, calendly, thankYouPage, bookingCleanup
+  flows/BookingFlow.js       # submit + verification code + outcome (no assertions)
+  fixtures/fixtures.js       # contactPage, calendly, thankYouPage, cancellationPage, bookingFlow, bookingCleanup
   utils/
-    TestInbox.js             # test inboxes (testmail.app | MailSlurp): address per booking, code, invitation, cancel link
-    bookingData.js           # booker data (name + test inbox email)
-    SlotLedger.js            # slots booked in this run → 40 different slots
-    waitForAny.js            # wait for one of several elements (main page + iframe)
+    TestInbox.js             # testmail.app | MailSlurp: address per booking, code, invitation, cancel link
+    bookingData.js           # booker data (test inbox address is required)
+    SlotLedger.js            # slots booked in this run (file: survives worker restarts)
+    waitForAny.js            # one report step waiting for one of several outcomes (page + iframe)
+    globalSetup.js           # resets the ledger, checks the inbox provider before the run
+    runId.js
 tests/
-  seed.spec.js               # starting point for the AI agents
+  seed.spec.js               # starting point for the agents
   contact-page.spec.js       # smoke checks, no bookings
-  booking/calendly-booking.spec.js   # N bookings (BOOKING_COUNT)
+  generated/happy-path.spec.js   # generated by the generator agent, no bookings
+  booking/calendly-booking.spec.js   # N real bookings (BOOKING_COUNT)
   cleanup/cancel-active-bookings.spec.js   # on demand: cancel all active test bookings
+scripts/                     # inbox helpers (list emails; MailSlurp inbox creation/check)
 ```
 
 ## Setup
@@ -62,43 +104,45 @@ tests/
 ```bash
 npm install
 npx playwright install chromium
-cp .env.example .env          # fill in MailSlurp and Qase values
-npm run inboxes:create        # creates 3 test inboxes → paste MAILSLURP_INBOX_IDS into .env
-npm run agents:init           # AI agents for VS Code Copilot
+cp .env.example .env    # testmail.app API key + namespace, Qase token
 ```
 
 ## Running
 
 ```bash
-npx playwright test tests/contact-page.spec.js   # smoke, no bookings
-npx playwright test tests/booking --headed       # BOOKING_COUNT bookings from .env
-npm run test:40                                  # 40 bookings
-npm run bookings:cancel                          # cancel all active test bookings
-npm run inboxes:list                             # emails in test inbox 1
-npm run report                                   # open the HTML report
+npx playwright test tests/contact-page.spec.js tests/generated   # no bookings
+npm run test:one -- --headed      # 1 real booking
+npm run test:40                   # 40 real bookings
+npm run bookings:cancel           # cancel all active test bookings
+npm run inboxes:list              # newest emails in the test inboxes
+npm run report                    # HTML report
 ```
+
+`VIDEO=on` records every test (not only failed ones).
 
 ## CI (GitHub Actions)
 
-- **push / pull request** → smoke tests only (no real bookings).
-- **Actions → Playwright Tests → Run workflow** → set `booking_count` (e.g. `1` or `40`).
+- **push / pull request** → smoke tests and the generated test only (no real bookings).
+- **Actions → Playwright Tests → Run workflow** → `booking_count` (e.g. `1`, `40`) and
+  `cancel_after_test`. Results are uploaded to Qase; the HTML report is an artifact.
+- **Actions → Cancel test bookings → Run workflow** → cancels all active test bookings
+  (testmail.app keeps emails for 1 day on the free plan – run within 24 hours).
 
-Repository secrets: `MAILSLURP_API_KEY`, `MAILSLURP_INBOX_IDS`,
-`QASE_TESTOPS_API_TOKEN`, `QASE_TESTOPS_PROJECT`.
+Repository secrets: `TESTMAIL_API_KEY`, `TESTMAIL_NAMESPACE`, `QASE_TESTOPS_API_TOKEN`, `QASE_TESTOPS_PROJECT`.
 
 ## Findings during development
 
 - **Calendly anti-bot (Stytch)**: some automated sessions are rejected —
-  `POST /api/booking/invitees` → 400 `stytch_block_verdict: true`. Other sessions get an
-  **email verification code** step, handled via MailSlurp.
-- **Fixed site header over the iframe**: Playwright checks overlapping elements only inside
-  the iframe, so a click on Calendly's "Next" landed on the header's "Services" link.
-  The test unpins the header (`ContactPage.unpinHeader`).
+  `POST /api/booking/invitees` → 400 `stytch_block_verdict: true`; others get an
+  **email verification code** step, handled via the test inbox.
+- **Fixed site header over the iframe**: Playwright checks overlapping elements only inside the
+  iframe, so a click on Calendly's "Next" landed on the header's "Services" link
+  (`ContactPage.unpinHeader`).
 - The 6 code "boxes" are **one input** `name="verification_code"`.
 - The invitation is sent by Valtive's calendar ("Test Squad"), not by Calendly.
 - **Email capacity**: every booking needs 2 emails (code + invitation). MailSlurp's free plan stopped
-  receiving after 50 emails (25 bookings), so the inboxes were moved to **testmail.app**
-  (`EMAIL_PROVIDER=testmail`, an address per booking via tags) by changing only `TestInbox.js`.
-- Test inboxes on free plans are **temporary**: `globalSetup` checks them before the run (fail fast).
+  receiving after 50 emails, so the inboxes were moved to **testmail.app** by changing only `TestInbox.js`.
+- **Our own bookings change the test data**: 40 bookings filled the current month and the smoke test
+  failed in CI → the tests now look ahead for a month with free days.
+- Calendly offers slots only ~2 months ahead (next-month button is disabled after that).
 - Bookings run **sequentially** (`workers: 1`) so tests don't compete for the same slot.
-  Final run: **40 passed in ~34 minutes** (`VIDEO=on` records every booking).
