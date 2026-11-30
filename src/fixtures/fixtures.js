@@ -4,10 +4,11 @@ import { CalendlyWidget } from '../pages/CalendlyWidget';
 import { ThankYouPage } from '../pages/ThankYouPage';
 import { CancellationPage } from '../pages/CancellationPage';
 import { TestInbox } from '../utils/TestInbox';
+import { BookingFlow } from '../flows/BookingFlow';
 
 /**
- * Custom fixtures: tests ask for `contactPage` / `calendly` by name
- * and receive ready-made Page Objects — no `new ...Page(page)` in tests.
+ * Custom fixtures: tests ask for page objects and flows by name
+ * and receive them ready-made — no `new ...Page(page)` in tests.
  */
 export const test = base.extend({
   contactPage: async ({ page }, use) => {
@@ -20,6 +21,15 @@ export const test = base.extend({
 
   thankYouPage: async ({ page }, use) => {
     await use(new ThankYouPage(page));
+  },
+
+  cancellationPage: async ({ page }, use) => {
+    await use(new CancellationPage(page));
+  },
+
+  /** contact page → Calendly → verification code → thank-you page */
+  bookingFlow: async ({ contactPage, calendly, thankYouPage }, use) => {
+    await use(new BookingFlow(contactPage, calendly, thankYouPage));
   },
 
   /**
