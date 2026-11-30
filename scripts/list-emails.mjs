@@ -1,23 +1,32 @@
 /**
- * Shows emails in a test inbox (newest first):
- *   npm run inboxes:list        -> inbox 1
- *   npm run inboxes:list -- 2   -> inbox 2
+ * Shows the newest emails of the test inboxes (works for both providers):
+ *   npm run inboxes:list
+ * testmail.app: all emails of the namespace. MailSlurp: inbox 1 (or: npm run inboxes:list -- 2).
  */
 import 'dotenv/config';
-import { MailSlurp } from 'mailslurp-client';
 
-const n = Number(process.argv[2] || 1);
-const ids = (process.env.MAILSLURP_INBOX_IDS || '').split(',').map((s) => s.trim());
-const mailslurp = new MailSlurp({ apiKey: process.env.MAILSLURP_API_KEY });
+const provider = process.env.EMAIL_PROVIDER || 'mailslurp';
 
-const emails = await mailslurp.getEmails(ids[n - 1]);
-const sorted = emails.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-sorted.forEach((e) => console.log(`${e.createdAt} | from: ${e.from} | ${e.subject}`));
-
-// show the cancellation link from the newest invitation (to check cleanup works)
-const invitation = sorted.find((e) => /^Invitation:/.test(e.subject || ''));
-if (invitation) {
-  const full = await mailslurp.getEmail(invitation.id);
-  const link = (full.body || '').match(/https:\/\/calendly\.com\/cancellations\/[\w-]+/);
-  console.log(`\nCancel link in "${invitation.subject}":\n${link ? link[0] : 'NOT FOUND'}`);
+if (provider === 'testmail') {
+  const url = new URL('https://api.testmail.app/api/json');
+  url.search = new URLSearchParams({
+    apikey: process.env.TESTMAIL_API_KEY,
+    namespace: process.env.TESTMAIL_NAMESPACE,
+    limit: '50',
+  }).toString();
+  const data = await (await fetch(url)).json();
+  if (data.result !== 'success') throw new Error(`testmail.app: ${data.message}`);
+  console.log(`testmail.app namespace ${process.env.TESTMAIL_NAMESPACE}: ${data.count} emails\n`);
+  for (const e of data.emails) {
+    console.log(`${new Date(e.timestamp).toISOString()} | ${e.tag} | ${e.subject}`);
+  }
+} else {
+  const { MailSlurp } = await import('mailslurp-client');
+  const n = Number(process.argv[2] || 1);
+  const ids = (process.env.MAILSLURP_INBOX_IDS || '').split(',').map((s) => s.trim());
+  const mailslurp = new MailSlurp({ apiKey: process.env.MAILSLURP_API_KEY });
+  const emails = await mailslurp.getEmails(ids[n - 1]);
+  emails
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .forEach((e) => console.log(`${e.createdAt} | from: ${e.from} | ${e.subject}`));
 }
