@@ -13,6 +13,11 @@ on:
         description: 'How many Calendly slots to book (0 = smoke tests only)'
         required: true
         default: '1'
+      cancel_after_test:
+        description: 'Cancel each booking right after its test (needs 1 more email per booking)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
 
 jobs:
   test:
@@ -20,18 +25,17 @@ jobs:
     timeout-minutes: 90
     env:
       BOOKING_COUNT: ${{ github.event.inputs.booking_count || '0' }}
-      CANCEL_AFTER_TEST: 'true'
+      CANCEL_AFTER_TEST: ${{ github.event.inputs.cancel_after_test || 'false' }}
+      VIDEO: 'on'
       EMAIL_PROVIDER: ${{ secrets.TESTMAIL_API_KEY != '' && 'testmail' || '' }}
       TESTMAIL_API_KEY: ${{ secrets.TESTMAIL_API_KEY }}
       TESTMAIL_NAMESPACE: ${{ secrets.TESTMAIL_NAMESPACE }}
-      MAILSLURP_API_KEY: ${{ secrets.MAILSLURP_API_KEY }}
-      MAILSLURP_INBOX_IDS: ${{ secrets.MAILSLURP_INBOX_IDS }}
       QASE_MODE: ${{ secrets.QASE_TESTOPS_API_TOKEN != '' && 'testops' || 'off' }}
       QASE_TESTOPS_API_TOKEN: ${{ secrets.QASE_TESTOPS_API_TOKEN }}
       QASE_TESTOPS_PROJECT: ${{ secrets.QASE_TESTOPS_PROJECT }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
