@@ -33,11 +33,10 @@ export class CalendlyWidget {
     this.notesInput = root.getByLabel(/Please share anything/);
     this.scheduleButton = root.getByRole('button', { name: 'Schedule Event' });
 
-    // Step 4 – confirmation
-    this.scheduledHeading = root.getByText('You are scheduled');
-    this.invitationMessage = root.getByText(
-      'A calendar invitation has been sent to your email address.'
-    );
+    // There is no Step 4 inside the iframe on valtive.io: after a booking the site redirects
+    // to its own thank-you page (see ThankYouPage), so Calendly's "You are scheduled" screen
+    // is never shown there. Calendly's own confirmation is captured as the
+    // `calendly.event_scheduled` message instead (see ContactPage.listenForCalendlyEvents).
 
     // Email verification step (6-digit code sent to the invitee email)
     this.verifyEmailHeading = root.getByText('Verify your email');
@@ -49,6 +48,25 @@ export class CalendlyWidget {
     this.bookingBlocked = root.getByText('This booking cannot be completed');
   }
 
+  async waitForCalendar() {
+    await this.title.waitFor();
+    await this.anyDay.first().waitFor(); // availability is loaded asynchronously
+  }
+
+  async showNextMonth() {
+    await this.nextMonthButton.click();
+    await this.anyDay.first().waitFor();
+  }
+
+  /** Free days appear a moment after the calendar itself (separate availability request). */
+  async hasFreeDays(timeout = 10_000) {
+    return this.availableDays
+      .first()
+      .waitFor({ timeout })
+      .then(() => true)
+      .catch(() => false);
+  }
+
   /**
    * Shows the first month that has free days (turns the calendar forward if needed).
    * Returns false if none of the next `maxMonths` months has a free day.
@@ -57,48 +75,40 @@ export class CalendlyWidget {
   async goToMonthWithFreeDays(maxMonths = 4) {
     await this.waitForCalendar();
     for (let month = 0; month < maxMonths; month++) {
-      const found = await this.availableDays
-        .first()
-        .waitFor({ timeout: 10_000 })
-        .then(() => true)
-        .catch(() => false);
-      if (found) return true;
-      await this.nextMonthButton.click();
-      await this.anyDay.first().waitFor();
+      if (month > 0) await this.showNextMonth();
+      if (await this.hasFreeDays()) return true;
     }
     return false;
-  }
-
-  async waitForCalendar() {
-    await this.title.waitFor();
-    await this.anyDay.first().waitFor(); // availability is loaded asynchronously
   }
 
   /**
    * Finds the first free slot that is not in our "already booked" list,
    * opens the details form for it and returns a readable slot name,
-   * e.g. "Saturday, October 31 10:00".
+   * e.g. "Monday, November 30 10:30".
    * @param {(slot: string) => boolean} isTaken
    */
   async selectFreeSlot(isTaken, maxMonths = 4) {
     await this.waitForCalendar();
 
     for (let month = 0; month < maxMonths; month++) {
-      // free days appear a moment after the calendar itself (availability request)
-      await this.availableDays.first().waitFor({ timeout: 10_000 }).catch(() => {});
-      const dayCount = await this.availableDays.count();
+      if (month > 0) await this.showNextMonth();
+      if (!(await this.hasFreeDays())) continue;
 
+      const dayCount = await this.availableDays.count();
       for (let d = 0; d < dayCount; d++) {
         const day = this.availableDays.nth(d);
         const dayName = (await day.getAttribute('aria-label')).replace(/ - Times available$/, '');
         await day.click();
         await this.timeButtons.first().waitFor();
 
-        for (const time of await this.timeButtons.allInnerTexts()) {
-          const slot = `${dayName} ${time.trim()}`;
+        // click the button by its index, not by text: "9:00" would also match "19:00"
+        const timeCount = await this.timeButtons.count();
+        for (let t = 0; t < timeCount; t++) {
+          const timeButton = this.timeButtons.nth(t);
+          const slot = `${dayName} ${(await timeButton.innerText()).trim()}`;
           if (isTaken(slot)) continue;
 
-          await this.timeButtons.filter({ hasText: time.trim() }).click();
+          await timeButton.click();
           await this.nextButton.click();
           await this.firstNameInput.waitFor({ timeout: 20_000 });
           return slot;
@@ -110,10 +120,6 @@ export class CalendlyWidget {
           await this.title.waitFor();
         }
       }
-
-      // No free slot this month – go to the next one
-      await this.nextMonthButton.click();
-      await this.anyDay.first().waitFor();
     }
     throw new Error(`No free Calendly slots found in the next ${maxMonths} months`);
   }
