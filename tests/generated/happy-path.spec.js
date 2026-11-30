@@ -1,0 +1,49 @@
+// spec: specs/calendly-booking.md
+// seed: tests/seed.spec.js
+import { test, expect } from '../../src/fixtures/fixtures';
+
+test.describe('Calendly booking widget', () => {
+  test('Happy path up to invitee form (no submit)', async ({ page, contactPage, calendly }) => {
+    // 1. Run the seed: open https://valtive.io/contact/ and wait for the Calendly calendar
+    await contactPage.open();
+    await calendly.waitForCalendar();
+    await expect(page.getByRole('heading', { name: 'Book a free discovery call' })).toBeVisible();
+    const frame = page.frameLocator('iframe[src*="calendly.com"]');
+    await expect(frame.getByRole('heading', { name: '30 Minute Meeting' })).toBeVisible();
+    await expect(frame.getByRole('heading', { name: 'Select a Day' })).toBeVisible();
+
+    // 2. If the current month has no '... - Times available' day, click 'Go to next month' (at most 3 times)
+    const availableDays = frame.locator('button[aria-label*="Times available"]:not([disabled]):visible');
+    let found = await calendly.hasFreeDays();
+    for (let i = 0; i < 3 && !found; i++) {
+      await frame.getByRole('button', { name: 'Go to next month' }).click();
+      found = await calendly.hasFreeDays();
+    }
+    // Note (human review): during generation the agent reported "no free days in January 2027",
+    // because its page snapshot was taken before Calendly loaded availability (a separate request).
+    // A manual check showed 25 free days; hasFreeDays() waits up to 10s, and the test passes.
+    expect(found, 'at least one available day should exist').toBe(true);
+
+    // 3. Click the first available day
+    await availableDays.first().click();
+    await expect(frame.getByRole('heading', { name: 'Select a Time' })).toBeVisible();
+    const timeButtons = frame.locator('button[data-container="time-button"]');
+    await expect(timeButtons.first()).toBeVisible();
+    await expect(timeButtons.first()).toHaveText(/^\d{1,2}:\d{2}$/);
+
+    // 4. Click the first time slot
+    await timeButtons.first().click();
+    const nextButton = frame.getByRole('button', { name: /^Next \d{1,2}:\d{2}$/ });
+    await expect(nextButton).toBeVisible();
+
+    // 5. Click 'Next HH:MM'
+    await nextButton.click();
+    await expect(frame.getByRole('heading', { name: 'Enter Details' })).toBeVisible();
+    await expect(frame.getByRole('textbox', { name: /^First name/ })).toBeVisible();
+    await expect(frame.getByRole('textbox', { name: /^Last name/ })).toBeVisible();
+    await expect(frame.getByRole('textbox', { name: /^Email/ })).toBeVisible();
+    await expect(frame.getByRole('button', { name: 'Schedule Event' })).toBeVisible();
+
+    // 6. STOP. Do not fill in the form and do not click 'Schedule Event'
+  });
+});
