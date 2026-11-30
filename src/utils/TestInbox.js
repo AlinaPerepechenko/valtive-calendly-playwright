@@ -1,7 +1,6 @@
+import { expect } from '@playwright/test';
 import { MailSlurp } from 'mailslurp-client';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const runId = Date.now().toString(36);
+import { runId } from './runId';
 
 /**
  * Test inboxes for bookings. One class, two providers – tests don't know which one is used:
@@ -118,24 +117,32 @@ export class TestInbox {
   }
 
   /**
-   * Polls the inbox for an email received AFTER `since` that matches `predicate`.
+   * Waits (expect.poll) for an email received AFTER `since` that matches `predicate`.
    * Old emails (e.g. from previous runs) are ignored.
    */
-  static async waitForNewEmail(inboxId, since, predicate = () => true, timeoutMs = 120_000) {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      const emails = await TestInbox.listEmails(inboxId, since);
-      const match = emails.find((e) => e.createdAt >= since && predicate(e));
-      if (match) return match;
-      await sleep(3000);
-    }
-    throw new Error(`No matching email in inbox ${inboxId} within ${timeoutMs / 1000}s`);
+  static async waitForNewEmail(inboxId, since, predicate = () => true, timeoutMs = 120_000, what = 'email') {
+    let match;
+    await expect
+      .poll(
+        async () => {
+          const emails = await TestInbox.listEmails(inboxId, since);
+          match = emails.find((e) => e.createdAt >= since && predicate(e));
+          return Boolean(match);
+        },
+        { message: `${what} in test inbox ${inboxId}`, timeout: timeoutMs, intervals: [3_000] }
+      )
+      .toBe(true);
+    return match;
   }
 
   /** Waits for the Calendly verification email and returns the 6-digit code. */
   static async waitForVerificationCode(inboxId, since) {
-    const email = await TestInbox.waitForNewEmail(inboxId, since, (e) =>
-      /verification code/i.test(e.subject) && /\b\d{6}\b/.test(TestInbox.text(e))
+    const email = await TestInbox.waitForNewEmail(
+      inboxId,
+      since,
+      (e) => /verification code/i.test(e.subject) && /\b\d{6}\b/.test(TestInbox.text(e)),
+      120_000,
+      'Calendly verification code email'
     );
     return TestInbox.text(email).match(/\b\d{6}\b/)[0];
   }
@@ -146,7 +153,13 @@ export class TestInbox {
    * "Invitation: QA Automation 1 and Valtive @ Wed Nov 18, 2026 9am - 9:30am (CET)"
    */
   static async waitForInvitation(inboxId, since) {
-    return TestInbox.waitForNewEmail(inboxId, since, (e) => /^Invitation:/.test(e.subject));
+    return TestInbox.waitForNewEmail(
+      inboxId,
+      since,
+      (e) => /^Invitation:/.test(e.subject),
+      120_000,
+      'calendar invitation email'
+    );
   }
 
   /** Finds the Calendly cancellation link in an email (null if there is none). */
