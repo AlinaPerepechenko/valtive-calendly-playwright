@@ -31,6 +31,8 @@ export default defineConfig({
           api: { token: process.env.QASE_TESTOPS_API_TOKEN },
           project: process.env.QASE_TESTOPS_PROJECT,
           uploadAttachments: true,
+          // send results every 5 tests, so a stopped CI run still has its results in Qase
+          batch: { size: 5 },
           run: {
             title: `Calendly booking – ${isCI ? 'CI' : 'local'} – ${new Date().toISOString()}`,
             complete: true,
