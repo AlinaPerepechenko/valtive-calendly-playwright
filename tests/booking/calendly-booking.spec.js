@@ -18,8 +18,9 @@ const BOOKING_START = Number(process.env.BOOKING_START || 1);
  *   3. the calendar invitation email for this booker (the real "invitation has been sent").
  */
 test.describe('Calendly booking via valtive.io contact page', () => {
-  // booking + waiting for 2 emails (code and invitation) takes longer than 90s
-  test.describe.configure({ timeout: 300_000 });
+  // booking + waiting for 2 emails (code and invitation) takes longer than 90s.
+  // No retries: a retry makes another REAL booking and uses 2 more test-inbox emails.
+  test.describe.configure({ timeout: 300_000, retries: 0 });
 
   for (let n = BOOKING_START; n < BOOKING_START + BOOKING_COUNT; n++) {
     const id = String(n).padStart(2, '0');
