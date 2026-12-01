@@ -29,11 +29,12 @@ test.describe('Calendly booking widget', () => {
     await expect(frame.getByRole('heading', { name: 'Select a Time' })).toBeVisible();
     const timeButtons = frame.locator('button[data-container="time-button"]');
     await expect(timeButtons.first()).toBeVisible();
-    await expect(timeButtons.first()).toHaveText(/^\d{1,2}:\d{2}$/);
+    // human fix: CI shows 12h labels ("10:00 am"), local runs show 24h ("10:00")
+    await expect(timeButtons.first()).toHaveText(/^\d{1,2}:\d{2}(\s?[ap]m)?$/i);
 
     // 4. Click the first time slot
     await timeButtons.first().click();
-    const nextButton = frame.getByRole('button', { name: /^Next \d{1,2}:\d{2}$/ });
+    const nextButton = frame.getByRole('button', { name: /^Next \d{1,2}:\d{2}(\s?[ap]m)?$/i });
     await expect(nextButton).toBeVisible();
 
     // 5. Click 'Next HH:MM'
