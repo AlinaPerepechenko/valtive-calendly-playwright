@@ -53,6 +53,11 @@ export class CalendlyWidget {
     await this.anyDay.first().waitFor(); // availability is loaded asynchronously
   }
 
+  /** Calendly opens bookings only a limited time ahead: the button is disabled after that. */
+  async canGoToNextMonth() {
+    return this.nextMonthButton.isEnabled().catch(() => false);
+  }
+
   async showNextMonth() {
     await this.nextMonthButton.click();
     await this.anyDay.first().waitFor();
@@ -75,7 +80,10 @@ export class CalendlyWidget {
   async goToMonthWithFreeDays(maxMonths = 4) {
     await this.waitForCalendar();
     for (let month = 0; month < maxMonths; month++) {
-      if (month > 0) await this.showNextMonth();
+      if (month > 0) {
+        if (!(await this.canGoToNextMonth())) return false; // end of the booking window
+        await this.showNextMonth();
+      }
       if (await this.hasFreeDays()) return true;
     }
     return false;
@@ -91,7 +99,10 @@ export class CalendlyWidget {
     await this.waitForCalendar();
 
     for (let month = 0; month < maxMonths; month++) {
-      if (month > 0) await this.showNextMonth();
+      if (month > 0) {
+        if (!(await this.canGoToNextMonth())) break; // end of the booking window
+        await this.showNextMonth();
+      }
       if (!(await this.hasFreeDays())) continue;
 
       const dayCount = await this.availableDays.count();
@@ -121,7 +132,7 @@ export class CalendlyWidget {
         }
       }
     }
-    throw new Error(`No free Calendly slots found in the next ${maxMonths} months`);
+    throw new Error('No free Calendly slots in the booking window (the calendar owner has no availability)');
   }
 
   async fillDetails({ firstName, lastName, email, notes }) {
