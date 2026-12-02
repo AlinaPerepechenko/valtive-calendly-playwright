@@ -14,6 +14,7 @@ until the free test-inbox quota and the calendar's availability ran out (agreed 
 | GitHub Actions #10 (manual, testmail.app) | #1 | ✅ 5/5 passed (booking + smoke + generated + seed) | [Actions run](https://github.com/AlinaPerepechenko/valtive-calendly-playwright/actions/runs/46692138422) · Qase run 25 |
 | GitHub Actions #11 (manual, testmail.app) | #2–#16 | ✅ 15 bookings passed, then the run was stopped: testmail.app's free plan stopped receiving emails (~80/month) | [Actions run](https://github.com/AlinaPerepechenko/valtive-calendly-playwright/actions/runs/46695536148) (results were not sent to Qase because the run was cancelled – since then results are sent in batches of 5) |
 | Local run, `npm run test:40` | #1–#40 | ✅ 40 passed in ~34 min | Qase run 9 |
+| GitHub Actions #15 (push, after the calendar was closed) | – | ✅ 2 passed, 2 skipped with reason "no free slots" | [Qase public report (run 32)](https://app.qase.io/public/report/0e6eafc57a606a8f6d1d20fcce12c64cb60c44f3) – created automatically by CI |
 
 After these runs Valtive's Calendly closed its availability ("No times in December", January no longer offered),
 so no further bookings are possible; the smoke tests now **skip with a clear reason** instead of failing.
