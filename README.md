@@ -6,11 +6,17 @@ Results go to **Qase TMS**; tests run on **GitHub Actions**.
 
 ## Results
 
-| What | Link |
-|---|---|
-| CI run with 40 real bookings (GitHub Actions) | _added after the run_ |
-| The same run in Qase | _added after the run_ |
-| Local run, 40 bookings in one run | 40 passed in ~34 min (Qase run 9) |
+40 real bookings were made in one local run; the booking flow was then proven in GitHub Actions
+until the free test-inbox quota and the calendar's availability ran out (agreed with the mentor).
+
+| Run | Bookings | Result | Links |
+|---|---|---|---|
+| GitHub Actions #10 (manual, testmail.app) | #1 | ✅ 5/5 passed (booking + smoke + generated + seed) | [Actions run](https://github.com/AlinaPerepechenko/valtive-calendly-playwright/actions/runs/46692138422) · Qase run 25 |
+| GitHub Actions #11 (manual, testmail.app) | #2–#16 | ✅ 15 bookings passed, then the run was stopped: testmail.app's free plan stopped receiving emails (~80/month) | [Actions run](https://github.com/AlinaPerepechenko/valtive-calendly-playwright/actions/runs/46695536148) (results were not sent to Qase because the run was cancelled – since then results are sent in batches of 5) |
+| Local run, `npm run test:40` | #1–#40 | ✅ 40 passed in ~34 min | Qase run 9 |
+
+After these runs Valtive's Calendly closed its availability ("No times in December", January no longer offered),
+so no further bookings are possible; the smoke tests now **skip with a clear reason** instead of failing.
 
 ## What one booking test does
 
@@ -46,7 +52,7 @@ GitHub Copilot (`npx playwright init-agents --loop=vscode` → `.github/agents`)
 | Agent | What it produced | What was kept / changed |
 |---|---|---|
 | **planner** | [`specs/calendly-booking.md`](specs/calendly-booking.md): 8 scenarios, frame-aware locators, open questions | First attempt hung for ~30 min inside the cross-origin Calendly iframe (`run_code`). Re-run with a short budget and snapshots only – done in ~2 min. Kept as is; open questions moved to their own section. The agent suggested locating the iframe by its title; the page objects keep the more stable `iframe[src*="calendly.com"]`. |
-| **generator** | [`tests/generated/happy-path.spec.js`](tests/generated/happy-path.spec.js): scenario 1.1, up to the details form (never submits) | Kept almost unchanged – it reused our fixtures and `hasFreeDays()`. Its live exploration wrongly reported "no free days in January" (snapshot taken before availability loaded); a manual check showed 25 free days and the test passes. The misleading TODO was replaced with a review note. In CI the test failed: Calendly showed 12-hour labels ("10:00 am") while the generated regex expected 24-hour ("10:00") – the planner had listed this as an open question; the regex was relaxed by hand. |
+| **generator** | [`tests/generated/happy-path.spec.js`](tests/generated/happy-path.spec.js): scenario 1.1, up to the details form (never submits); human edits are marked in comments | Kept almost unchanged – it reused our fixtures and `hasFreeDays()`. Its live exploration wrongly reported "no free days in January" (snapshot taken before availability loaded); a manual check showed 25 free days and the test passes. The misleading TODO was replaced with a review note. In CI the test failed: Calendly showed 12-hour labels ("10:00 am") while the generated regex expected 24-hour ("10:00") – the planner had listed this as an open question; the regex was relaxed by hand. |
 | **healer** | Fixed a heading locator broken on purpose in `ContactPage.js` (`'…meeting'` → `'…call'`) | Fix accepted; the healer only touched the page object, re-ran the test twice. |
 
 **What the agents did not cover, written by hand (pair-programming with an AI assistant):**
@@ -145,4 +151,12 @@ Repository secrets: `TESTMAIL_API_KEY`, `TESTMAIL_NAMESPACE`, `QASE_TESTOPS_API_
 - **Our own bookings change the test data**: 40 bookings filled the current month and the smoke test
   failed in CI → the tests now look ahead for a month with free days.
 - Calendly offers slots only ~2 months ahead (next-month button is disabled after that).
+- **Test-inbox quotas are part of the test design**: each booking costs 2 emails (+1 per cancellation,
+  and the calendar owner's own cancellations also land in the inboxes). MailSlurp free stopped at 50 emails,
+  testmail.app free at ~80 per month – so large CI runs were split by `booking_start` and `email_provider`.
+- **No retries for booking tests**: a retry makes another real booking and costs 2 more emails.
+- **Qase free plan** allows 2 active runs: a cancelled CI run leaves its Qase run open and blocks the next one;
+  results are now sent in batches of 5 (`batch.size`), and CI makes the Qase run public (link in the log).
+- **The calendar owner controls the test data**: the booking window ends after ~1–2 months and can be closed;
+  tests stop at a disabled "Go to next month" button instead of waiting for it.
 - Bookings run **sequentially** (`workers: 1`) so tests don't compete for the same slot.
